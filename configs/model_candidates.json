@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "selection_status": "provisional_not_final",
+  "zero_budget": true,
+  "primary_candidate": "Qwen/Qwen3.5-2B",
+  "candidates": [
+    {
+      "id": "Qwen/Qwen3.5-2B",
+      "role": "primary_baseline",
+      "parameter_count_claim": "2B language model",
+      "license": "Apache-2.0",
+      "arabic_evidence": "Publisher reports 201 languages and dialects for Qwen3.5 family; Egyptian Arabic quality unverified",
+      "model_card": "https://huggingface.co/Qwen/Qwen3.5-2B",
+      "evaluation_status": "not_run"
+    },
+    {
+      "id": "ibm-granite/granite-4.2-3b",
+      "role": "reasoning_arabic_challenger",
+      "parameter_count_claim": "3B",
+      "license": "Apache-2.0",
+      "arabic_evidence": "Arabic listed among 12 tested languages by publisher",
+      "model_card": "https://huggingface.co/ibm-granite/granite-4.2-3b",
+      "evaluation_status": "not_run"
+    },
+    {
+      "id": "mistralai/Ministral-3-3B-Instruct-2512-GGUF",
+      "role": "conversation_agent_challenger",
+      "parameter_count_claim": "3.4B language model plus vision encoder in family description",
+      "license": "Apache-2.0",
+      "arabic_evidence": "Arabic listed among supported languages by publisher",
+      "model_card": "https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF",
+      "evaluation_status": "not_run",
+      "caution": "GGUF repository is quantized; record exact quantization and do not compare as identical to full precision."
+    }
+  ],
+  "benchmark": "data/eval_benchmark.jsonl",
+  "benchmark_cases": 15,
+  "do_not_train_on_benchmark": true
+}
