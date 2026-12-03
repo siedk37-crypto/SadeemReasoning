@@ -20,8 +20,10 @@ jobs:
           python-version: "3.11"
       - name: Install validation dependency
         run: python -m pip install -r requirements.txt
-      - name: Compile all project scripts
-        run: python -m compileall -q scripts
+      - name: Compile all project scripts and tests
+        run: python -m compileall -q scripts tests
+      - name: Run evaluator unit tests
+        run: python -m unittest discover -s tests -v
       - name: Check output schema and benchmark JSONL
         run: |
           python - <<'PY'
