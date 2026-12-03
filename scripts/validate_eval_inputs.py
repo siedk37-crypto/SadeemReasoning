@@ -73,7 +73,7 @@ def main() -> int:
                 else:
                     seen.add(case_id)
 
-                if case["task_type"] not in ALLOWED_TASKS:
+                if not isinstance(case["task_type"], str) or case["task_type"] not in ALLOWED_TASKS:
                     errors.append(f"line {line_no}: unsupported task_type {case['task_type']!r}")
                 for field in ("language", "prompt", "review_focus"):
                     if not isinstance(case[field], str) or not case[field].strip():
