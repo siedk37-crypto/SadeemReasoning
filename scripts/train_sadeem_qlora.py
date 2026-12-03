@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""One-epoch QLoRA pilot for Sadeem's text-only Qwen3.5-2B-Base SFT.
+"""Multi-epoch QLoRA training run for Sadeem's text-only Qwen3.5-2B-Base SFT.
 
 Safety properties:
-- Reads the five approved batch files; never edits dataset files.
+- Reads the six approved batch files; never edits dataset files.
 - Rebuilds a deterministic stratified 85/15 split from the actual task counts.
 - Runs the repository's strict validator and independent ID/prompt leakage guards.
 - Keeps data/eval_benchmark.jsonl outside train and validation.
 - Uses the official tokenizer chat template and assistant-only loss masking.
 - Rejects overlength examples instead of silently truncating targets.
-- Runs baseline validation, then one epoch with finite-loss/gradient/parameter guards.
+- Runs baseline validation, each epoch with finite-loss/gradient/parameter guards.
 - Saves adapter, tokenizer, processor, split manifest, and report locally.
 - Does not upload datasets or model artifacts.
 """
@@ -43,10 +43,10 @@ MODEL_ID_DEFAULT = "Qwen/Qwen3.5-2B-Base"
 BATCH_GLOB_DEFAULT = "data/sft_batch_*.jsonl"
 BENCHMARK_DEFAULT = "data/eval_benchmark.jsonl"
 MERGED_DEFAULT = "data/sft_train.jsonl"
-EXPECTED_TOTAL = 100
+EXPECTED_TOTAL = 120
 EXPECTED_BENCHMARK = 15
-EXPECTED_TRAIN = 85
-EXPECTED_VALIDATION = 15
+EXPECTED_TRAIN = 102
+EXPECTED_VALIDATION = 18
 EXPECTED_LORA_MODULES = 186
 TASK_TYPES = {"reasoning", "arabic", "persona", "evidence", "tools_memory"}
 TARGET_SUFFIXES = (
@@ -152,9 +152,9 @@ def load_and_split(
     import glob
 
     batch_paths = sorted(Path(p) for p in glob.glob(str(ROOT / batch_glob)))
-    if len(batch_paths) != 5:
+    if len(batch_paths) != 6:
         raise RuntimeError(
-            f"Expected exactly 5 SFT batch files, found {len(batch_paths)}: "
+            f"Expected exactly 6 SFT batch files, found {len(batch_paths)}: "
             f"{[p.name for p in batch_paths]}"
         )
     if not benchmark_path.is_file():
@@ -199,7 +199,7 @@ def load_and_split(
             raise RuntimeError(f"Missing or duplicate merged dataset ID: {rid!r}")
         merged_by_id[rid] = record
     if set(batch_by_id) != set(merged_by_id):
-        raise RuntimeError("Five batch files and data/sft_train.jsonl have different ID sets")
+        raise RuntimeError("Six batch files and data/sft_train.jsonl have different ID sets")
     for rid, record in batch_by_id.items():
         if record != merged_by_id[rid]:
             raise RuntimeError(f"Merged record differs from batch source: {rid}")
@@ -221,7 +221,7 @@ def load_and_split(
     if len(benchmark_prompts) != EXPECTED_BENCHMARK:
         raise RuntimeError("Every benchmark case must contain a non-empty prompt")
 
-    # Same lexical threshold as the repository validator; check all 100 examples.
+    # Same lexical threshold as the repository validator; check all 120 examples.
     for record in batch_records:
         candidate = normalize_text(record["prompt"])
         for index, benchmark_prompt in enumerate(benchmark_prompts, 1):
@@ -462,11 +462,11 @@ def main() -> int:
     parser.add_argument("--data_glob", default=BATCH_GLOB_DEFAULT)
     parser.add_argument("--benchmark_path", default=BENCHMARK_DEFAULT)
     parser.add_argument("--merged_path", default=MERGED_DEFAULT)
-    parser.add_argument("--output_dir", default="artifacts/sadeem_qlora_pilot_e1")
+    parser.add_argument("--output_dir", default="artifacts/sadeem_qlora_e2")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max_length", type=int, default=1024)
-    parser.add_argument("--epochs", type=int, choices=[1], default=1)
-    parser.add_argument("--learning_rate", type=float, default=1e-4)
+    parser.add_argument("--epochs", type=int, choices=[1, 2], default=2)
+    parser.add_argument("--learning_rate", type=float, default=1.5e-4)
     parser.add_argument("--batch_size", type=int, default=1)
     parser.add_argument("--grad_accum", type=int, default=4)
     parser.add_argument("--similarity_threshold", type=float, default=0.82)
@@ -601,80 +601,109 @@ def main() -> int:
     pre_val_loss = evaluate_loss(model, val_loader, input_device, "baseline validation")
     print("[PASS] Pre-training validation loss:", round(pre_val_loss, 6))
 
-    # One epoch. The first optimizer update is also the real optimizer-step smoke test.
-    # If it fails, execution aborts and no adapter is saved.
-    model.train()
-    optimizer.zero_grad(set_to_none=True)
-    micro_batches = len(train_loader)
-    optimizer_steps = math.ceil(micro_batches / args.grad_accum)
-    update_count = 0
-    train_losses: list[float] = []
+    # Run the requested epochs with the same strict optimizer and finite-value guards.
+    # Save each epoch independently; validation loss selects best_adapter, not benchmark.
+    epoch_reports: list[dict[str, Any]] = []
+    best_val_loss = float("inf")
+    best_epoch = None
+    total_updates = 0
     optimizer_probe_passed = False
+    all_train_losses: list[float] = []
 
-    for step, batch in enumerate(train_loader, start=1):
-        batch = move_batch(batch, input_device)
-        outputs = model(**batch, use_cache=False)
-        loss = outputs.loss
-        if loss is None or not torch.isfinite(loss).item():
-            raise RuntimeError(f"Non-finite training loss at micro-batch {step}")
-        train_losses.append(float(loss.detach().float().item()))
-        (loss / args.grad_accum).backward()
+    for epoch in range(1, args.epochs + 1):
+        print(f"\\n===== EPOCH {epoch}/{args.epochs} =====")
+        model.train()
+        optimizer.zero_grad(set_to_none=True)
+        micro_batches = len(train_loader)
+        optimizer_steps = math.ceil(micro_batches / args.grad_accum)
+        update_count = 0
+        train_losses: list[float] = []
 
-        group_end = (step % args.grad_accum == 0) or (step == micro_batches)
-        if group_end:
-            group_size = step % args.grad_accum
-            if group_size == 0:
-                group_size = args.grad_accum
-            if group_size < args.grad_accum:
-                correction = args.grad_accum / group_size
-                for parameter in trainable_parameters:
-                    if parameter.grad is not None:
-                        parameter.grad.mul_(correction)
+        for step, batch in enumerate(train_loader, start=1):
+            batch = move_batch(batch, input_device)
+            outputs = model(**batch, use_cache=False)
+            loss = outputs.loss
+            if loss is None or not torch.isfinite(loss).item():
+                raise RuntimeError(f"Non-finite training loss at epoch {epoch}, micro-batch {step}")
+            train_losses.append(float(loss.detach().float().item()))
+            (loss / args.grad_accum).backward()
 
-            grad_norm = torch.nn.utils.clip_grad_norm_(trainable_parameters, 1.0)
-            if not torch.isfinite(torch.as_tensor(grad_norm)).item():
-                raise RuntimeError("Non-finite LoRA gradient norm; aborting")
-            optimizer.step()
-            optimizer.zero_grad(set_to_none=True)
+            group_end = (step % args.grad_accum == 0) or (step == micro_batches)
+            if group_end:
+                group_size = step % args.grad_accum or args.grad_accum
+                if group_size < args.grad_accum:
+                    correction = args.grad_accum / group_size
+                    for parameter in trainable_parameters:
+                        if parameter.grad is not None:
+                            parameter.grad.mul_(correction)
 
-            for name, parameter in model.named_parameters():
-                if parameter.requires_grad and "lora_" in name.lower():
-                    if not torch.isfinite(parameter).all().item():
-                        raise RuntimeError(f"Non-finite LoRA parameter after optimizer step: {name}")
+                grad_norm = torch.nn.utils.clip_grad_norm_(trainable_parameters, 1.0)
+                if not torch.isfinite(torch.as_tensor(grad_norm)).item():
+                    raise RuntimeError(f"Non-finite LoRA gradient norm in epoch {epoch}")
+                optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
 
-            update_count += 1
-            if not optimizer_probe_passed:
-                optimizer_probe_passed = True
-                print("[PASS] First real AdamW optimizer update")
-            if update_count == 1 or update_count % 5 == 0 or update_count == optimizer_steps:
-                print(
-                    f"Update {update_count}/{optimizer_steps} | "
-                    f"micro-batch {step}/{micro_batches} | "
-                    f"loss={train_losses[-1]:.5f} | grad_norm={float(grad_norm):.5f}"
-                )
+                for name, parameter in model.named_parameters():
+                    if parameter.requires_grad and "lora_" in name.lower():
+                        if not torch.isfinite(parameter).all().item():
+                            raise RuntimeError(f"Non-finite LoRA parameter after optimizer step: {name}")
 
-    if update_count != optimizer_steps or not optimizer_probe_passed:
-        raise RuntimeError("Training ended without the expected optimizer updates")
+                update_count += 1
+                total_updates += 1
+                if not optimizer_probe_passed:
+                    optimizer_probe_passed = True
+                    print("[PASS] First real AdamW optimizer update")
+                if update_count == 1 or update_count % 5 == 0 or update_count == optimizer_steps:
+                    print(
+                        f"Epoch {epoch} update {update_count}/{optimizer_steps} | "
+                        f"micro-batch {step}/{micro_batches} | "
+                        f"loss={train_losses[-1]:.5f} | grad_norm={float(grad_norm):.5f}"
+                    )
 
-    print("\nComputing post-training validation loss...")
-    post_val_loss = evaluate_loss(model, val_loader, input_device, "post-training validation")
+        if update_count != optimizer_steps:
+            raise RuntimeError(f"Epoch {epoch} ended without expected optimizer updates")
+
+        epoch_val_loss = evaluate_loss(model, val_loader, input_device, f"epoch {epoch} validation")
+        epoch_dir = output_dir / f"checkpoint_epoch_{epoch}"
+        epoch_dir.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(str(epoch_dir))
+        tokenizer.save_pretrained(str(epoch_dir))
+        processor.save_pretrained(str(epoch_dir))
+
+        epoch_report = {
+            "epoch": epoch,
+            "optimizer_updates": update_count,
+            "mean_train_loss_sample_mean": round(sum(train_losses) / len(train_losses), 6),
+            "validation_loss_sample_mean": round(epoch_val_loss, 6),
+            "checkpoint_directory": str(epoch_dir.relative_to(ROOT)),
+        }
+        epoch_reports.append(epoch_report)
+        all_train_losses.extend(train_losses)
+        print("[EPOCH RESULT]", json.dumps(epoch_report, ensure_ascii=False))
+
+        if epoch_val_loss < best_val_loss:
+            best_val_loss = epoch_val_loss
+            best_epoch = epoch
+            best_dir = output_dir / "best_adapter"
+            best_dir.mkdir(parents=True, exist_ok=True)
+            model.save_pretrained(str(best_dir))
+            tokenizer.save_pretrained(str(best_dir))
+            processor.save_pretrained(str(best_dir))
+
     elapsed_seconds = round(time.time() - started, 2)
     peak_allocated_gib = round(torch.cuda.max_memory_allocated() / (1024 ** 3), 3)
     peak_reserved_gib = round(torch.cuda.max_memory_reserved() / (1024 ** 3), 3)
-
-    adapter_dir = output_dir / "adapter"
-    adapter_dir.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(str(adapter_dir))
-    tokenizer.save_pretrained(str(adapter_dir))
-    processor.save_pretrained(str(adapter_dir))
+    final_val_loss = epoch_reports[-1]["validation_loss_sample_mean"]
 
     report = {
-        "status": "PILOT_EPOCH_COMPLETED",
+        "status": "MULTI_EPOCH_TRAINING_COMPLETED",
         "model_id": args.model_id,
         "model_class": "Qwen3_5ForConditionalGeneration",
         "processor_class": type(processor).__name__,
         "tokenizer_class": type(tokenizer).__name__,
         "seed": args.seed,
+        "batch_files_count": 6,
+        "total_sft_samples": EXPECTED_TOTAL,
         "train_samples": len(train_records),
         "validation_samples": len(val_records),
         "held_out_benchmark_samples": len(benchmark_records),
@@ -683,32 +712,36 @@ def main() -> int:
         "validation_task_counts": manifest["validation_task_counts"],
         "lora_target_module_count": len(lora_a_modules),
         "trainable_parameter_count": sum(p.numel() for p in trainable_parameters),
-        "epochs": 1,
+        "epochs_requested": args.epochs,
+        "epochs_completed": len(epoch_reports),
+        "epoch_metrics": epoch_reports,
+        "best_epoch_by_validation_loss": best_epoch,
+        "best_validation_loss_sample_mean": round(best_val_loss, 6),
+        "final_epoch_validation_loss_sample_mean": round(final_val_loss, 6),
+        "validation_loss_delta_from_baseline": round(final_val_loss - pre_val_loss, 6),
         "batch_size": args.batch_size,
         "gradient_accumulation_steps": args.grad_accum,
         "optimizer": "torch.optim.AdamW",
         "learning_rate": args.learning_rate,
         "max_length": args.max_length,
         "optimizer_probe_passed": optimizer_probe_passed,
-        "optimizer_updates": update_count,
-        "pre_train_validation_loss_sample_mean": round(pre_val_loss, 6),
-        "mean_train_loss_sample_mean": round(sum(train_losses) / len(train_losses), 6),
-        "post_train_validation_loss_sample_mean": round(post_val_loss, 6),
-        "validation_loss_delta": round(post_val_loss - pre_val_loss, 6),
-        "validation_loss_improved": post_val_loss < pre_val_loss,
+        "total_optimizer_updates": total_updates,
+        "baseline_validation_loss_sample_mean": round(pre_val_loss, 6),
+        "mean_train_loss_sample_mean": round(sum(all_train_losses) / len(all_train_losses), 6),
         "peak_allocated_vram_gib": peak_allocated_gib,
         "peak_reserved_vram_gib": peak_reserved_gib,
         "elapsed_seconds": elapsed_seconds,
         "split_manifest": "pilot_split_manifest.json",
-        "adapter_directory": "adapter/",
+        "best_adapter_directory": "best_adapter/",
         "metric_note": (
-            "Validation losses are unweighted means of per-example losses over 15 examples. "
-            "This tiny validation set is diagnostic only and is not evidence of generalization."
+            "Validation losses are unweighted means of per-example losses over 18 examples. "
+            "The small validation set is diagnostic only and not evidence of generalization. "
+            "The 15-case held-out benchmark is isolated and must be evaluated separately."
         ),
     }
-    report_path = output_dir / "pilot_train_report.json"
+    report_path = output_dir / "train_report_e2.json"
     report_path.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
         encoding="utf-8",
     )
 
