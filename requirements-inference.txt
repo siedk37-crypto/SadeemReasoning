@@ -1,0 +1,7 @@
+# Optional model-inference dependencies.
+# Install PyTorch separately using the official PyTorch selector for the runtime's
+# OS/CUDA combination; Kaggle/Colab may already provide a compatible build.
+transformers
+accelerate
+safetensors
+jsonschema
