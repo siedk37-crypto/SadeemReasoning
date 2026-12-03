@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SadeemStructuredResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_type", "persona", "language", "assumptions", "evidence", "verification", "uncertainty", "final_answer"],
+  "properties": {
+    "task_type": {"type": "string"},
+    "persona": {"type": "string"},
+    "language": {"type": "string"},
+    "assumptions": {"type": "array", "items": {"type": "string"}},
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "source", "status"],
+        "properties": {
+          "claim": {"type": "string"},
+          "source": {"type": ["string", "null"]},
+          "status": {"enum": ["verified", "user_provided", "unverified", "not_applicable"]}
+        }
+      }
+    },
+    "verification": {"type": "array", "items": {"type": "string"}},
+    "uncertainty": {"type": "array", "items": {"type": "string"}},
+    "final_answer": {"type": "string"}
+  }
+}
