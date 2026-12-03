@@ -29,7 +29,7 @@ REQUIRED = {
     "privacy", "split", "version",
 }
 TASK_TYPES = {"reasoning", "arabic", "persona", "evidence", "tools_memory"}
-SOURCE_TYPES = {"human_written", "verified_synthetic", "public_dataset", "licensed"}
+SOURCE_TYPES = {"human_written", "verified_synthetic", "synthetic_pending_review", "public_dataset", "licensed"}
 SPLITS = {"train", "validation", "test"}
 HIDDEN_PATTERNS = (
     r"<\s*think\s*>", r"<\s*/\s*think\s*>", r"<\s*analysis\s*>",
