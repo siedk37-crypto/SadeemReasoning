@@ -5,7 +5,7 @@ This is an automated screening tool, not a substitute for blind human review.
 It never trains, merges, uploads, or modifies model weights.
 """
 from __future__ import annotations
-import argparse, json, re, sys, time
+import argparse, json, sys, time
 from pathlib import Path
 
 REQUIRED_KEYS = {"task_type", "persona", "language", "assumptions", "evidence", "verification", "uncertainty", "final_answer"}
@@ -15,6 +15,7 @@ SYSTEM = (
     "أخرج كائن JSON فقط بالمفاتيح: task_type, persona, language, assumptions, evidence, "
     "verification, uncertainty, final_answer. اجعل final_answer نص الإجابة."
 )
+
 
 def read_jsonl(path):
     rows=[]
@@ -27,15 +28,29 @@ def read_jsonl(path):
     if len(ids)!=len(set(ids)): raise ValueError("Duplicate benchmark IDs")
     return rows
 
+
 def extract_json(text):
-    text=text.strip()
-    try: return json.loads(text)
+    """Parse JSON from a plain response or surrounding prose/fences.
+
+    JSONDecoder.raw_decode handles braces inside quoted strings and avoids the
+    greedy-regex failure that missed ordinary opening/closing JSON braces.
+    """
+    decoder = json.JSONDecoder()
+    text = text.strip()
+    try:
+        return json.loads(text)
     except json.JSONDecodeError:
-        match=re.search(r"\\{.*\\}", text, flags=re.S)
-        if match:
-            try: return json.loads(match.group(0))
-            except json.JSONDecodeError: pass
+        pass
+    for start, char in enumerate(text):
+        if char not in "[{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[start:])
+            return value
+        except json.JSONDecodeError:
+            continue
     return None
+
 
 def run(args):
     import torch
@@ -84,10 +99,11 @@ def run(args):
       "elapsed_seconds":round(time.time()-started,2),
       "warning":"Rule-based benchmark screening only. Small set; keyword checks can false-pass/false-fail. Blind human scoring required."}
     out=Path(args.output); out.parent.mkdir(parents=True,exist_ok=True)
-    out.write_text(json.dumps({"summary":report,"cases":output},ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    out.write_text(json.dumps({"summary":report,"cases":output},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
     print("Report saved:",out)
     return 0
+
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
