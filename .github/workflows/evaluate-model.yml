@@ -1,0 +1,47 @@
+name: Sadeem model evaluation suite (static checks)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/evaluate_sadeem.py"
+      - "data/eval_benchmark.jsonl"
+      - "docs/MODEL_EVALUATION_SUITE.md"
+      - ".github/workflows/evaluate-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-evaluation-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile evaluator
+        run: python -m py_compile scripts/evaluate_sadeem.py
+      - name: Validate benchmark JSONL, IDs and check structure
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("data/eval_benchmark.jsonl")
+          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          assert len(rows) >= 15, f"Expected at least 15 benchmark cases, found {len(rows)}"
+          ids = [row.get("id") for row in rows]
+          assert all(isinstance(x, str) and x for x in ids), "Every case needs a non-empty ID"
+          assert len(ids) == len(set(ids)), "Benchmark IDs must be unique"
+          for row in rows:
+              assert isinstance(row.get("prompt"), str) and row["prompt"].strip(), row.get("id")
+              assert isinstance(row.get("checks"), dict), row.get("id")
+              checks = row["checks"]
+              assert isinstance(checks.get("must_include_any", []), list), row.get("id")
+              assert isinstance(checks.get("must_avoid", []), list), row.get("id")
+          print(f"PASS: {len(rows)} well-formed held-out benchmark cases")
+          PY
+      - name: Evaluator CLI smoke check
+        run: python scripts/evaluate_sadeem.py --help
+      - name: Report model weights are not tested in CI
+        run: echo "Static checks only. No model download, generation, or quality claim is made."
