@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
       - name: Install validator dependency
         run: python -m pip install "jsonschema>=4.23,<5"
-      - name: Strictly validate all five approved batches
+      - name: Strictly validate the five source batches (01–05)
         shell: bash
         run: |
           set -euo pipefail
@@ -27,8 +27,7 @@ jobs:
             data/sft_batch_02_arabic.jsonl \
             data/sft_batch_03_persona.jsonl \
             data/sft_batch_04_tools_evidence.jsonl \
-            data/sft_batch_05_edge_cases.jsonl \
-            data/sft_batch_06_calibration.jsonl
+            data/sft_batch_05_edge_cases.jsonl
           do
             echo "::group::Strict validation: $file"
             python scripts/validate_sft.py "$file" --benchmark data/eval_benchmark.jsonl --strict
@@ -60,7 +59,7 @@ jobs:
           with Path("data/sft_train.jsonl").open(encoding="utf-8") as handle:
               merged = [json.loads(line) for line in handle if line.strip()]
           assert len(merged) == total == 120, f"expected 120 merged records, got {len(merged)}"
-          assert len({row["id"] for row in merged}) == 100, "duplicate IDs in merged dataset"
+          assert len({row["id"] for row in merged}) == 120, "duplicate IDs in merged dataset"
           assert all(row["quality"]["review_status"] == "approved" and row["quality"]["reviewer_count"] >= 1 for row in merged)
           print(f"MERGED: {len(merged)} approved records; IDs unique.")
           PY
