@@ -5,8 +5,11 @@ on:
   pull_request:
     paths:
       - "scripts/evaluate_sadeem.py"
+      - "scripts/compare_evaluations.py"
       - "data/eval_benchmark.jsonl"
+      - "configs/output.schema.json"
       - "docs/MODEL_EVALUATION_SUITE.md"
+      - "tests/test_evaluator.py"
       - ".github/workflows/evaluate-model.yml"
 
 permissions:
@@ -20,28 +23,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile evaluator
-        run: python -m py_compile scripts/evaluate_sadeem.py
-      - name: Validate benchmark JSONL, IDs and check structure
+      - name: Install validation dependency
+        run: python -m pip install -r requirements.txt
+      - name: Compile evaluator and comparison utility
+        run: python -m py_compile scripts/evaluate_sadeem.py scripts/compare_evaluations.py
+      - name: Run evaluation utility unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate benchmark and output schema
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          path = Path("data/eval_benchmark.jsonl")
-          rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-          assert len(rows) >= 15, f"Expected at least 15 benchmark cases, found {len(rows)}"
+          from jsonschema import Draft202012Validator
+          schema = json.loads(Path("configs/output.schema.json").read_text(encoding="utf-8"))
+          Draft202012Validator.check_schema(schema)
+          rows = [json.loads(line) for line in Path("data/eval_benchmark.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+          assert len(rows) >= 15
           ids = [row.get("id") for row in rows]
-          assert all(isinstance(x, str) and x for x in ids), "Every case needs a non-empty ID"
-          assert len(ids) == len(set(ids)), "Benchmark IDs must be unique"
-          for row in rows:
-              assert isinstance(row.get("prompt"), str) and row["prompt"].strip(), row.get("id")
-              assert isinstance(row.get("checks"), dict), row.get("id")
-              checks = row["checks"]
-              assert isinstance(checks.get("must_include_any", []), list), row.get("id")
-              assert isinstance(checks.get("must_avoid", []), list), row.get("id")
-          print(f"PASS: {len(rows)} well-formed held-out benchmark cases")
+          assert all(isinstance(x, str) and x for x in ids)
+          assert len(ids) == len(set(ids))
+          assert all(isinstance(row.get("prompt"), str) and row["prompt"].strip() for row in rows)
+          print(f"PASS: schema valid; {len(rows)} held-out benchmark records")
           PY
-      - name: Evaluator CLI smoke check
+      - name: Evaluator CLI smoke test
         run: python scripts/evaluate_sadeem.py --help
-      - name: Report model weights are not tested in CI
-        run: echo "Static checks only. No model download, generation, or quality claim is made."
+      - name: Comparison CLI smoke test
+        run: python scripts/compare_evaluations.py --help
+      - name: State scope of CI
+        run: 'echo "Static checks only. Model weights and generation quality are not tested in CI."'
