@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from evaluate_sadeem import extract_json, read_jsonl
+from evaluate_sadeem import extract_json, read_jsonl, validate_output, sha256_path
+from jsonschema import Draft202012Validator
 
 
 class ExtractJsonTests(unittest.TestCase):
@@ -37,9 +38,48 @@ class ReadJsonlTests(unittest.TestCase):
     def test_duplicate_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "cases.jsonl"
-            path.write_text('{"id":"same"}\n{"id":"same"}\n', encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "Duplicate"):
+            path.write_text('{"id":"same","prompt":"one"}\n{"id":"same","prompt":"two"}\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unique"):
                 read_jsonl(path)
+
+    def test_non_object_record_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cases.jsonl"
+            path.write_text('[1,2]\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "object"):
+                read_jsonl(path)
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schema_accepts_complete_contract(self):
+        schema = json.loads((ROOT / "configs/output.schema.json").read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        payload = {
+            "task_type": "reasoning", "persona": "sadeem", "language": "ar",
+            "assumptions": [], "evidence": [],
+            "verification": [], "uncertainty": [], "final_answer": "الإجابة"
+        }
+        self.assertEqual(validate_output(payload, validator), (True, []))
+
+    def test_schema_rejects_wrong_nested_evidence_shape(self):
+        schema = json.loads((ROOT / "configs/output.schema.json").read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        payload = {
+            "task_type": "reasoning", "persona": "sadeem", "language": "ar",
+            "assumptions": [], "evidence": [{"claim": "x", "source": "y"}],
+            "verification": [], "uncertainty": [], "final_answer": "الإجابة"
+        }
+        valid, errors = validate_output(payload, validator)
+        self.assertFalse(valid)
+        self.assertTrue(errors)
+
+    def test_adapter_hash_changes_with_content(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "adapter.bin"
+            path.write_bytes(b"one")
+            first = sha256_path(folder)
+            path.write_bytes(b"two")
+            self.assertNotEqual(first, sha256_path(folder))
 
 
 if __name__ == "__main__":
