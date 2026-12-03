@@ -29,7 +29,7 @@ The evaluator also accepts `response` as a JSON object rather than a string.
 
 ```bash
 python -m pip install -r requirements.txt
-python src/sadeem_eval/evaluator.py --predictions data/predictions.example.jsonl --output reports/baseline.json
+python src/sadeem_eval/evaluator.py --predictions /path/to/predictions.jsonl --output reports/baseline.json
 ```
 
 Exit code 0 means every case passed the deterministic checks; exit code 1 means at least one case failed; exit code 2 means an input/configuration error.
