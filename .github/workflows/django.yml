@@ -1,30 +1,49 @@
-name: Django CI
+name: Sadeem Python compatibility CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-
+  static-checks:
     runs-on: ubuntu-latest
     strategy:
-      max-parallel: 4
+      fail-fast: false
       matrix:
-        python-version: [3.7, 3.8, 3.9]
-
+        python-version: ["3.10", "3.11", "3.12"]
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install Dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-    - name: Run Tests
-      run: |
-        python manage.py test
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install repository dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile Python scripts
+        run: python -m compileall -q scripts
+      - name: Validate evaluation benchmark structure
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("data/eval_benchmark.jsonl")
+          rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+          assert len(rows) >= 15, f"Expected >=15 cases, found {len(rows)}"
+          ids = [r.get("id") for r in rows]
+          assert all(isinstance(i, str) and i.strip() for i in ids)
+          assert len(ids) == len(set(ids)), "IDs must be unique"
+          for r in rows:
+              assert isinstance(r.get("prompt"), str) and r["prompt"].strip()
+              checks = r.get("checks")
+              assert isinstance(checks, dict)
+              assert isinstance(checks.get("must_include_any", []), list)
+              assert isinstance(checks.get("must_avoid", []), list)
+          print(f"PASS: {len(rows)} benchmark cases")
+          PY
+      - name: Evaluator CLI smoke test
+        run: python scripts/evaluate_sadeem.py --help

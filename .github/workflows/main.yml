@@ -1,1 +1,45 @@
+name: Sadeem Core CI
 
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install validation dependency
+        run: python -m pip install -r requirements.txt
+      - name: Compile all project scripts
+        run: python -m compileall -q scripts
+      - name: Check output schema and benchmark JSONL
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          schema = json.loads(Path("configs/output.schema.json").read_text(encoding="utf-8"))
+          Draft202012Validator.check_schema(schema)
+          rows = [json.loads(line) for line in Path("data/eval_benchmark.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+          assert len(rows) >= 15
+          ids = [row.get("id") for row in rows]
+          assert all(isinstance(i, str) and i for i in ids)
+          assert len(ids) == len(set(ids))
+          assert all(isinstance(row.get("prompt"), str) and row["prompt"].strip() for row in rows)
+          assert all(isinstance(row.get("checks"), dict) for row in rows)
+          print(f"PASS: schema valid; {len(rows)} benchmark records parse and have unique IDs")
+          PY
+      - name: Evaluator CLI smoke test
+        run: python scripts/evaluate_sadeem.py --help
+      - name: Explicitly avoid model-quality claims
+        run: echo "Static CI only: no model weights downloaded and no generation quality assessed."
