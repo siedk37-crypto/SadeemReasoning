@@ -337,8 +337,34 @@ class TokenizedSFTDataset(Dataset):
                 tokenize=True,
                 add_generation_prompt=False,
             )
-            if not isinstance(prompt_ids, list) or not isinstance(full_ids, list):
-                raise TypeError("Tokenizer chat template must return token ID lists")
+            # Transformers/tokenizer versions may return a BatchEncoding, tensor,
+            # or a plain list. Normalize these without changing token order.
+            def normalize_token_ids(value: Any, record_id: str, label: str) -> list[int]:
+                if hasattr(value, "input_ids"):
+                    value = value.input_ids
+                elif isinstance(value, dict) and "input_ids" in value:
+                    value = value["input_ids"]
+                if isinstance(value, torch.Tensor):
+                    value = value.detach().cpu().tolist()
+                if isinstance(value, tuple):
+                    value = list(value)
+                if isinstance(value, list) and value and isinstance(value[0], list):
+                    if len(value) != 1:
+                        raise TypeError(
+                            f"{record_id}: {label} unexpectedly returned multiple sequences"
+                        )
+                    value = value[0]
+                if not isinstance(value, list) or not all(
+                    isinstance(token, int) for token in value
+                ):
+                    raise TypeError(
+                        f"{record_id}: {label} must normalize to a flat list of integer token IDs; "
+                        f"got {type(value).__name__}"
+                    )
+                return value
+
+            prompt_ids = normalize_token_ids(prompt_ids, record["id"], "prompt_ids")
+            full_ids = normalize_token_ids(full_ids, record["id"], "full_ids")
             if full_ids[: len(prompt_ids)] != prompt_ids:
                 raise RuntimeError(f"Chat-template prefix mismatch in {record['id']}")
             if len(full_ids) > max_length:
