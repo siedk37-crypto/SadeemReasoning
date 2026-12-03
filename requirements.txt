@@ -1,0 +1,2 @@
+# Minimal dependency for validating JSONL records against JSON Schema.
+jsonschema>=4.23,<5
