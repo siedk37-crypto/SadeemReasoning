@@ -18,7 +18,7 @@ In a fresh notebook cell:
 python -m pip install -r requirements-inference.txt
 ```
 
-Use the PyTorch build already provided by the notebook when possible. If it is missing or incompatible, consult the official PyTorch installation selector rather than guessing a CUDA wheel.
+Use the PyTorch and Torchvision pair already provided by the notebook when possible. The notebook checks Torchvision and Pillow imports before model loading. If the stack is missing or incompatible, consult the official PyTorch installation selector rather than guessing a CUDA wheel or blindly replacing the preinstalled CUDA build.
 
 ## Run a smoke test first
 
