@@ -49,3 +49,17 @@
 
 ## المراجعة
 مراجعة بشرية لكل فئة، مراجعة ثانية للحالات عالية المخاطر، تدقيق عينة عشوائية لكل إصدار، وحفظ dataset card وhash.
+
+## Evidence provenance convention
+
+Use the nested `target.evidence` fields consistently:
+
+- `source: "user_prompt"` with `status: "user_provided"`: the claim is explicitly supplied in the current user prompt or quoted material. This records provenance, not independent verification.
+- `source: null` with `status: "unverified"`: the claim is an inference, general assertion, or analytical observation that has not been independently checked and has no traceable external source.
+- `source: null` with `status: "not_applicable"`: no external source is applicable, for example a direct observation about the wording of text supplied in the prompt or an answer that intentionally makes no factual evidence claim.
+- Use `status: "verified"` only when a specific, traceable source has actually been checked and supports the claim. Put enough source detail in `source` or `source_reference` to retrieve it.
+- Do not use labels such as `draft_analysis`, `general_knowledge`, or broad topic names as if they were traceable sources. A model's internal reasoning is not an external source.
+- Keep claims separate when they have different provenance or verification status.
+
+The `source` string is a provenance pointer/label, not proof by itself. Reviewers must inspect the underlying user prompt or external reference before approving a record.
+
