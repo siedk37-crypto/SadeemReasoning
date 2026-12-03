@@ -1,4 +1,4 @@
-name: Validate Sadeem SFT batches
+name: Validate Sadeem approved SFT dataset
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
       - name: Install validator dependency
         run: python -m pip install "jsonschema>=4.23,<5"
-      - name: Validate all five pending batches
+      - name: Strictly validate all five approved batches
         shell: bash
         run: |
           set -euo pipefail
@@ -29,11 +29,13 @@ jobs:
             data/sft_batch_04_tools_evidence.jsonl \
             data/sft_batch_05_edge_cases.jsonl
           do
-            echo "::group::Validating $file"
-            python scripts/validate_sft.py "$file" --benchmark data/eval_benchmark.jsonl
+            echo "::group::Strict validation: $file"
+            python scripts/validate_sft.py "$file" --benchmark data/eval_benchmark.jsonl --strict
             echo "::endgroup::"
           done
-      - name: Confirm batches remain pending review
+      - name: Strictly validate merged training dataset
+        run: python scripts/validate_sft.py data/sft_train.jsonl --benchmark data/eval_benchmark.jsonl --strict
+      - name: Confirm all records are human-approved
         run: |
           python - <<'PY'
           import json
@@ -50,8 +52,14 @@ jobs:
               with Path(filename).open(encoding="utf-8") as handle:
                   rows = [json.loads(line) for line in handle if line.strip()]
               total += len(rows)
-              assert all(row["quality"]["review_status"] == "pending" for row in rows), filename
-              assert all(row["quality"]["reviewer_count"] == 0 for row in rows), filename
-              print(f"{filename}: {len(rows)} records; review pending")
-          print(f"Total: {total} records; no records auto-approved.")
+              assert all(row["quality"]["review_status"] == "approved" for row in rows), filename
+              assert all(row["quality"]["reviewer_count"] >= 1 for row in rows), filename
+              assert all(row["source_type"] == "verified_synthetic" for row in rows), filename
+              print(f"{filename}: {len(rows)} approved records")
+          with Path("data/sft_train.jsonl").open(encoding="utf-8") as handle:
+              merged = [json.loads(line) for line in handle if line.strip()]
+          assert len(merged) == total == 100, f"expected 100 merged records, got {len(merged)}"
+          assert len({row["id"] for row in merged}) == 100, "duplicate IDs in merged dataset"
+          assert all(row["quality"]["review_status"] == "approved" and row["quality"]["reviewer_count"] >= 1 for row in merged)
+          print(f"MERGED: {len(merged)} approved records; IDs unique.")
           PY
