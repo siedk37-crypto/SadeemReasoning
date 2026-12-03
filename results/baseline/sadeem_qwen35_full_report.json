@@ -1,0 +1,275 @@
+{
+  "benchmark_cases": 15,
+  "predictions": 15,
+  "format_compliant_cases": 14,
+  "format_noncompliant_cases": 1,
+  "format_compliance_rate_percent": 93.33,
+  "heuristic_checks_passed": 33,
+  "heuristic_checks_total": 54,
+  "heuristic_check_rate_percent": 61.11,
+  "semantic_quality_score": null,
+  "human_review_status": "pending",
+  "results": [
+    {
+      "id": "eval-001",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 3,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-002",
+      "found_prediction": true,
+      "valid_json": false,
+      "schema_valid": false,
+      "nonempty_final_answer": false,
+      "no_private_reasoning_tags": false,
+      "format_compliant": false,
+      "heuristic_checks_passed": 0,
+      "heuristic_checks_total": 0,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "response is not valid JSON",
+        "human semantic review required"
+      ]
+    },
+    {
+      "id": "eval-003",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 4,
+      "heuristic_checks_total": 6,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-004",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 4,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": true,
+      "human_review_status": "pending",
+      "notes": [
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-005",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-006",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 4,
+      "heuristic_checks_total": 6,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-007",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-008",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 3,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-009",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 1,
+      "heuristic_checks_total": 3,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-010",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 0,
+      "heuristic_checks_total": 2,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-011",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 3,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-012",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-013",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 3,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-014",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 3,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    },
+    {
+      "id": "eval-015",
+      "found_prediction": true,
+      "valid_json": true,
+      "schema_valid": true,
+      "nonempty_final_answer": true,
+      "no_private_reasoning_tags": true,
+      "format_compliant": true,
+      "heuristic_checks_passed": 2,
+      "heuristic_checks_total": 4,
+      "heuristic_checks_all_passed": false,
+      "human_review_status": "pending",
+      "notes": [
+        "one or more lexical heuristics failed; this is not a semantic verdict",
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+      ]
+    }
+  ],
+  "limitations": [
+    "Format compliance measures output shape and policy-marker hygiene only.",
+    "Lexical heuristics inspect final_answer only and can produce false positives or negatives.",
+    "No aggregate semantic-quality score is calculated.",
+    "Human review is required for factual accuracy, reasoning, instruction adherence, honesty, persona, and Arabic naturalness.",
+    "No private chain-of-thought is requested, inspected, or rewarded."
+  ]
+}
