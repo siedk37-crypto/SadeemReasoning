@@ -18,7 +18,7 @@ In a fresh notebook cell:
 python -m pip install -r requirements-inference.txt
 ```
 
-Use the PyTorch build already provided by the notebook when possible. If it is missing or incompatible, consult the official PyTorch installation selector rather than guessing a CUDA wheel.
+Use the PyTorch and Torchvision pair already provided by the notebook when possible. The notebook checks Torchvision and Pillow imports before model loading. If the stack is missing or incompatible, consult the official PyTorch installation selector rather than guessing a CUDA wheel or blindly replacing the preinstalled CUDA build.
 
 ## Run a smoke test first
 
@@ -26,12 +26,19 @@ Use the PyTorch build already provided by the notebook when possible. If it is m
 python scripts/run_qwen_baseline.py --limit 2 --output /tmp/sadeem_qwen_smoke.jsonl
 ```
 
-If the smoke test succeeds, run all 15 held-out cases:
+The notebook also runs the evaluator against the smoke output. The full run is blocked unless both smoke generation and JSON/schema validation succeed. A lexical heuristic miss is reported for review but does not, by itself, fail the format gate.
+
+To run manually, follow the same order:
 
 ```bash
+python scripts/run_qwen_baseline.py --limit 2 --output /tmp/sadeem_qwen_smoke.jsonl
+python src/sadeem_eval/evaluator.py --predictions /tmp/sadeem_qwen_smoke.jsonl --output /tmp/sadeem_qwen_smoke_report.json
+# Only after smoke generation and format validation succeed:
 python scripts/run_qwen_baseline.py --output /tmp/sadeem_qwen35_2b.jsonl
 python src/sadeem_eval/evaluator.py --predictions /tmp/sadeem_qwen35_2b.jsonl --output /tmp/sadeem_qwen35_2b_report.json
 ```
+
+The runner automatically writes a metadata sidecar next to each prediction file (for example, `/tmp/sadeem_qwen35_2b.jsonl.metadata.json`) with runtime versions, the resolved model revision when exposed by the model config, hardware details, generation settings, model-load time, case latencies, and failures.
 
 Keep predictions and reports local initially. Do not commit model outputs until reviewed for quality, privacy, and licensing.
 
