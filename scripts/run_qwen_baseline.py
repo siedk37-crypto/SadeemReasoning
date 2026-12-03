@@ -63,7 +63,7 @@ def main() -> int:
 
     try:
         import torch
-        from transformers import AutoModelForImageTextToText, AutoProcessor
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
     except ImportError as exc:
         print("Install requirements-inference.txt and a compatible PyTorch build first.", file=sys.stderr)
         print(str(exc), file=sys.stderr)
@@ -90,7 +90,7 @@ def main() -> int:
         processor = AutoProcessor.from_pretrained(
             args.model, trust_remote_code=args.trust_remote_code
         )
-        model = AutoModelForImageTextToText.from_pretrained(
+        model = AutoModelForMultimodalLM.from_pretrained(
             args.model,
             torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
             device_map="auto",
@@ -112,8 +112,8 @@ def main() -> int:
                 continue
 
             messages = [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
+                {"role": "system", "content": [{"type": "text", "text": SYSTEM_PROMPT}]},
+                {"role": "user", "content": [{"type": "text", "text": user_prompt}]},
             ]
             try:
                 inputs = processor.apply_chat_template(
