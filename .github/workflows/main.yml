@@ -44,4 +44,4 @@ jobs:
       - name: Evaluator CLI smoke test
         run: python scripts/evaluate_sadeem.py --help
       - name: Explicitly avoid model-quality claims
-        run: echo "Static CI only: no model weights downloaded and no generation quality assessed."
+        run: 'echo "Static CI only: no model weights downloaded and no generation quality assessed."'
