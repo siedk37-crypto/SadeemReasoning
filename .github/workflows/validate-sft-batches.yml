@@ -1,0 +1,57 @@
+name: Validate Sadeem SFT batches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install validator dependency
+        run: python -m pip install "jsonschema>=4.23,<5"
+      - name: Validate all five pending batches
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            data/sft_batch_01_reasoning.jsonl \
+            data/sft_batch_02_arabic.jsonl \
+            data/sft_batch_03_persona.jsonl \
+            data/sft_batch_04_tools_evidence.jsonl \
+            data/sft_batch_05_edge_cases.jsonl
+          do
+            echo "::group::Validating $file"
+            python scripts/validate_sft.py "$file" --benchmark data/eval_benchmark.jsonl
+            echo "::endgroup::"
+          done
+      - name: Confirm batches remain pending review
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          files = [
+              "data/sft_batch_01_reasoning.jsonl",
+              "data/sft_batch_02_arabic.jsonl",
+              "data/sft_batch_03_persona.jsonl",
+              "data/sft_batch_04_tools_evidence.jsonl",
+              "data/sft_batch_05_edge_cases.jsonl",
+          ]
+          total = 0
+          for filename in files:
+              with Path(filename).open(encoding="utf-8") as handle:
+                  rows = [json.loads(line) for line in handle if line.strip()]
+              total += len(rows)
+              assert all(row["quality"]["review_status"] == "pending" for row in rows), filename
+              assert all(row["quality"]["reviewer_count"] == 0 for row in rows), filename
+              print(f"{filename}: {len(rows)} records; review pending")
+          print(f"Total: {total} records; no records auto-approved.")
+          PY
