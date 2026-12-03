@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
       - name: Install validator dependency
         run: python -m pip install "jsonschema>=4.23,<5"
-      - name: Strictly validate the five source batches (01–05)
+      - name: Strictly validate all six source batches
         shell: bash
         run: |
           set -euo pipefail
@@ -27,7 +27,8 @@ jobs:
             data/sft_batch_02_arabic.jsonl \
             data/sft_batch_03_persona.jsonl \
             data/sft_batch_04_tools_evidence.jsonl \
-            data/sft_batch_05_edge_cases.jsonl
+            data/sft_batch_05_edge_cases.jsonl \
+            data/sft_batch_06_calibration.jsonl
           do
             echo "::group::Strict validation: $file"
             python scripts/validate_sft.py "$file" --benchmark data/eval_benchmark.jsonl --strict
@@ -35,7 +36,7 @@ jobs:
           done
       - name: Strictly validate merged training dataset
         run: python scripts/validate_sft.py data/sft_train.jsonl --benchmark data/eval_benchmark.jsonl --strict
-      - name: Confirm all records are human-approved
+      - name: Confirm source batches match merged dataset and are approved
         run: |
           python - <<'PY'
           import json
@@ -46,21 +47,26 @@ jobs:
               "data/sft_batch_03_persona.jsonl",
               "data/sft_batch_04_tools_evidence.jsonl",
               "data/sft_batch_05_edge_cases.jsonl",
+              "data/sft_batch_06_calibration.jsonl",
           ]
-          total = 0
+          source = []
           for filename in files:
               with Path(filename).open(encoding="utf-8") as handle:
                   rows = [json.loads(line) for line in handle if line.strip()]
-              total += len(rows)
+              assert len(rows) == 20, f"{filename}: expected 20 records, got {len(rows)}"
               assert all(row["quality"]["review_status"] == "approved" for row in rows), filename
               assert all(row["quality"]["reviewer_count"] >= 1 for row in rows), filename
               assert all(row["source_type"] == "verified_synthetic" for row in rows), filename
+              source.extend(rows)
               print(f"{filename}: {len(rows)} approved records")
           with Path("data/sft_train.jsonl").open(encoding="utf-8") as handle:
               merged = [json.loads(line) for line in handle if line.strip()]
-          assert total == 100, f"expected 100 records across source batches 01–05, got {total}"
+          assert len(source) == 120, f"expected 120 source records, got {len(source)}"
           assert len(merged) == 120, f"expected 120 merged records, got {len(merged)}"
-          assert len({row["id"] for row in merged}) == 120, "duplicate IDs in merged dataset"
-          assert all(row["quality"]["review_status"] == "approved" and row["quality"]["reviewer_count"] >= 1 for row in merged)
-          print(f"MERGED: {len(merged)} approved records; IDs unique.")
+          source_by_id = {row["id"]: row for row in source}
+          merged_by_id = {row["id"]: row for row in merged}
+          assert len(source_by_id) == 120, "duplicate IDs in source batches"
+          assert len(merged_by_id) == 120, "duplicate IDs in merged dataset"
+          assert source_by_id == merged_by_id, "source batches and merged dataset differ"
+          print("PASS: six batches and merged dataset contain the same 120 approved records.")
           PY
