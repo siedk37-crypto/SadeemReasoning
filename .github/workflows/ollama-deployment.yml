@@ -32,7 +32,7 @@ jobs:
       - name: Validate shared output schema
         run: python -c "import json; from jsonschema import Draft202012Validator; s=json.load(open('configs/output.schema.json', encoding='utf-8')); Draft202012Validator.check_schema(s); print('Schema OK')"
       - name: Run deployment unit tests
-        run: python -m unittest tests.test_ollama_deployment -v
+        run: python -m unittest discover -s tests -p "test_ollama_deployment.py" -v
 
 # These tests do not download model weights, start Ollama, merge an adapter,
 # or run GGUF conversion. Runtime compatibility must be tested separately.
