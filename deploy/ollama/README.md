@@ -37,7 +37,7 @@ you need them after the runtime disconnects.
 
 # Install ML/evaluation dependencies; check compatibility if Colab resolves
 # a newer Transformers version than the training/evaluation environment.
-!pip install -U transformers peft accelerate bitsandbytes jsonschema sentencepiece safetensors
+!pip install -U peft accelerate bitsandbytes jsonschema sentencepiece safetensors transformers==5.5.0
 
 # Put/extract the adapter at this exact path before proceeding:
 # /content/SadeemReasoning/artifacts/sadeem_qlora_e2/best_adapter
@@ -52,8 +52,12 @@ you need them after the runtime disconnects.
   --load-in-4bit \
   --output artifacts/evaluation/best_adapter/report.json
 
-# Build llama.cpp's CPU quantizer. GGUF architecture support must be confirmed
-# for the exact Qwen3.5 checkpoint and this checkout before a long export.
+# Qwen3.5 conversion currently needs a recent llama.cpp converter and
+# Transformers 5.5.0 for its tokenizer/model config. Pin this converter dependency.
+!pip install transformers==5.5.0
+
+# Build llama.cpp's CPU quantizer. Qwen3.5 conversion needs --no-mtp to omit
+# its MTP head from the exported GGUF for Ollama loader compatibility.
 !git clone https://github.com/ggml-org/llama.cpp.git /content/llama.cpp
 !cmake -S /content/llama.cpp -B /content/llama.cpp/build -DGGML_CUDA=OFF
 !cmake --build /content/llama.cpp/build --target llama-quantize -j2
@@ -84,8 +88,9 @@ missing; architecture support may vary by llama.cpp version.
 
 ## 4. Merge and export
 
-Install compatible versions of PyTorch, Transformers, PEFT, and the dependencies
-required by llama.cpp's converter. Then:
+Install compatible versions of PyTorch, PEFT, and the dependencies required by
+llama.cpp's converter. For Qwen3.5, use `transformers==5.5.0` and ensure the
+converter supports `--no-mtp` (the exporter passes this flag). Then:
 
 ```bash
 python scripts/export_sadeem_gguf.py \
@@ -122,6 +127,10 @@ expose an unauthenticated local inference server to the public internet.
 
 ## Limitations
 
+- Qwen3.5 GGUF conversion uses the `--no-mtp` flag to omit the MTP head; confirm
+  the selected llama.cpp converter supports this flag and the architecture.
+- Qwen3.5 tokenizer/converter support may require `transformers==5.5.0`; pin and
+  verify this against the model revision used for evaluation.
 - GGUF conversion/runtime compatibility for Qwen3.5 must be tested with the exact
   model and llama.cpp version; successful HF merge does not guarantee conversion.
 - Ollama structured output and the model's adherence are not a substitute for
