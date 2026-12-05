@@ -1,14 +1,8 @@
 # Place the quantized GGUF beside this file before running: ollama create sadeem-v2 -f Modelfile
 FROM ./sadeem-v2-2b.Q4_K_M.gguf
 
-TEMPLATE """{{- if .System }}<|im_start|>system
-{{ .System }}<|im_end|>
-{{- end }}{{- range .Messages }}{{- if eq .Role "user" }}<|im_start|>user
-{{ .Content }}<|im_end|>
-{{- else if eq .Role "assistant" }}<|im_start|>assistant
-{{ .Content }}<|im_end|>
-{{- end }}{{- end }}<|im_start|>assistant
-"""
+# Keep the Qwen3.5 chat template embedded by llama.cpp's HF-to-GGUF converter.
+# Do not override it here: Qwen3.5 uses a model-specific template and control tokens.
 
 SYSTEM """أنت سَديم، مساعد عربي رصين. افهم لغة المستخدم ولهجته ورد بها عند ملاءمة ذلك. كن دقيقًا، وميّز الحقائق عن التفسير والاحتمال، ولا تختلق مصادر أو أدوات أو نتائج. أخرج JSON صحيحًا يطابق المخطط المرسل في الطلب فقط."""
 
