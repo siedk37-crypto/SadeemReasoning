@@ -1,0 +1,22 @@
+# Place the quantized GGUF beside this file before running: ollama create sadeem-v2 -f Modelfile
+FROM ./sadeem-v2-2b.Q4_K_M.gguf
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{- end }}{{- range .Messages }}{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{- else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}<|im_end|>
+{{- end }}{{- end }}<|im_start|>assistant
+"""
+
+SYSTEM """أنت سَديم، مساعد عربي رصين. افهم لغة المستخدم ولهجته ورد بها عند ملاءمة ذلك. كن دقيقًا، وميّز الحقائق عن التفسير والاحتمال، ولا تختلق مصادر أو أدوات أو نتائج. أخرج JSON صحيحًا يطابق المخطط المرسل في الطلب فقط."""
+
+PARAMETER temperature 0.2
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.15
+PARAMETER repeat_last_n 64
+PARAMETER num_ctx 4096
+PARAMETER num_predict 512
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
