@@ -171,7 +171,7 @@ def main() -> int:
     q_path = args.gguf_dir / f"sadeem-v2-2b.{args.quant}.gguf"
     run_checked([
         sys.executable, str(converter), str(args.merged_dir),
-        "--outfile", str(f16_path), "--outtype", "f16",
+        "--outfile", str(f16_path), "--outtype", "f16", "--no-mtp",
     ])
     run_checked([str(quantizer), str(f16_path), str(q_path), args.quant])
     if not q_path.is_file() or q_path.stat().st_size == 0:
