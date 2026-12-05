@@ -9,6 +9,7 @@ installed llama.cpp version before starting the conversion.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -21,13 +22,54 @@ DEFAULT_BASE = "Qwen/Qwen3.5-2B-Base"
 DEFAULT_ADAPTER = ROOT / "artifacts" / "sadeem_qlora_e2" / "best_adapter"
 
 
-def load_report(path: Path, min_valid: int) -> dict:
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def sha256_path(path: Path) -> str:
+    root = Path(path)
+    if not root.exists():
+        raise FileNotFoundError(f"Adapter path does not exist: {root}")
+    if root.is_file():
+        return sha256_file(root)
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    if not files:
+        raise ValueError(f"Adapter directory is empty: {root}")
+    digest = hashlib.sha256()
+    for file_path in files:
+        digest.update(file_path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(bytes.fromhex(sha256_file(file_path)))
+    return digest.hexdigest()
+
+
+def load_report(
+    path: Path,
+    min_valid: int,
+    expected_benchmark_sha256: str | None = None,
+    expected_model: str | None = None,
+    expected_adapter_sha256: str | None = None,
+) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
-    summary = data.get("summary", data)
+    if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):
+        raise ValueError("Evaluation report must be the complete evaluator JSON with summary and cases.")
+    summary = data["summary"]
+    cases = data.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("Evaluation report must contain a non-empty cases array.")
     count = summary.get("case_count")
     valid = summary.get("schema_valid_count")
+    actual_count = len(cases)
+    actual_valid = sum(case.get("schema_valid") is True for case in cases if isinstance(case, dict))
     if not isinstance(count, int) or count <= 0 or not isinstance(valid, int):
         raise ValueError("Evaluation report must contain case_count and schema_valid_count.")
+    if count != actual_count:
+        raise ValueError(f"Report case_count ({count}) does not match cases array ({actual_count}).")
+    if valid != actual_valid:
+        raise ValueError(f"Report schema_valid_count ({valid}) does not match case details ({actual_valid}).")
     if valid > count:
         raise ValueError("Evaluation report schema_valid_count cannot exceed case_count.")
     benchmark_hash = summary.get("benchmark_sha256")
@@ -35,11 +77,20 @@ def load_report(path: Path, min_valid: int) -> dict:
         char not in "0123456789abcdefABCDEF" for char in benchmark_hash
     ):
         raise ValueError("Evaluation report must contain a valid 64-character benchmark_sha256.")
+    if expected_benchmark_sha256 and benchmark_hash != expected_benchmark_sha256:
+        raise ValueError("Evaluation report benchmark hash does not match the official held-out benchmark.")
+    if expected_model and summary.get("model") != expected_model:
+        raise ValueError("Evaluation report model does not match --base-model.")
+    if expected_adapter_sha256:
+        report_adapter_hash = summary.get("adapter_sha256")
+        if not isinstance(report_adapter_hash, str) or report_adapter_hash != expected_adapter_sha256:
+            raise ValueError("Evaluation report adapter hash does not match the adapter selected for export.")
     if valid < min_valid:
         raise RuntimeError(
             f"Export gate failed: schema-valid {valid}/{count}; required at least {min_valid}/{count}."
         )
     print(f"Release gate: {valid}/{count} schema-valid outputs (minimum {min_valid}).")
+    print("Report integrity: case totals, benchmark, model, and adapter checks passed.")
     print("Reminder: schema validity is not semantic quality or production-readiness.")
     return summary
 
@@ -54,6 +105,7 @@ def main() -> int:
     parser.add_argument("--base-model", default=DEFAULT_BASE)
     parser.add_argument("--adapter", type=Path, default=DEFAULT_ADAPTER)
     parser.add_argument("--evaluation-report", type=Path, required=True)
+    parser.add_argument("--benchmark", type=Path, default=ROOT / "data" / "eval_benchmark.jsonl")
     parser.add_argument("--min-schema-valid", type=int, default=13)
     parser.add_argument("--merged-dir", type=Path, default=ROOT / "artifacts" / "sadeem_merged_hf")
     parser.add_argument("--gguf-dir", type=Path, default=ROOT / "artifacts" / "sadeem_gguf")
@@ -70,6 +122,8 @@ def main() -> int:
         raise FileNotFoundError(f"PEFT adapter not found: {args.adapter}")
     if not args.evaluation_report.is_file():
         raise FileNotFoundError(f"Evaluation report not found: {args.evaluation_report}")
+    if not args.benchmark.is_file():
+        raise FileNotFoundError(f"Official benchmark not found: {args.benchmark}")
     converter = args.llama_cpp_dir / "convert_hf_to_gguf.py"
     quantizer_candidates = [
         args.llama_cpp_dir / "build" / "bin" / "llama-quantize",
@@ -79,7 +133,13 @@ def main() -> int:
     if not converter.is_file() or quantizer is None:
         raise FileNotFoundError("llama.cpp converter or built quantizer missing in --llama-cpp-dir")
 
-    load_report(args.evaluation_report, args.min_schema_valid)
+    load_report(
+        args.evaluation_report,
+        args.min_schema_valid,
+        expected_benchmark_sha256=sha256_file(args.benchmark),
+        expected_model=args.base_model,
+        expected_adapter_sha256=sha256_path(args.adapter),
+    )
 
     # Heavy ML dependencies are imported only when an actual export starts.
     # This keeps report-gate/unit tests runnable in lightweight CI environments.
