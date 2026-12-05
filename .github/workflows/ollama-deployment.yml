@@ -1,0 +1,38 @@
+name: Ollama and GGUF Deployment Checks
+
+on:
+  pull_request:
+    paths:
+      - "deploy/ollama/**"
+      - "scripts/export_sadeem_gguf.py"
+      - "tests/test_ollama_deployment.py"
+      - "configs/output.schema.json"
+      - ".github/workflows/ollama-deployment.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/ollama/**"
+      - "scripts/export_sadeem_gguf.py"
+      - "tests/test_ollama_deployment.py"
+      - "configs/output.schema.json"
+      - ".github/workflows/ollama-deployment.yml"
+
+jobs:
+  static-and-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight test dependency
+        run: python -m pip install jsonschema
+      - name: Compile deployment code
+        run: python -m py_compile deploy/ollama/sadeem_local_client.py scripts/export_sadeem_gguf.py tests/test_ollama_deployment.py
+      - name: Validate shared output schema
+        run: python -c "import json; from jsonschema import Draft202012Validator; s=json.load(open('configs/output.schema.json', encoding='utf-8')); Draft202012Validator.check_schema(s); print('Schema OK')"
+      - name: Run deployment unit tests
+        run: python -m unittest tests.test_ollama_deployment -v
+
+# These tests do not download model weights, start Ollama, merge an adapter,
+# or run GGUF conversion. Runtime compatibility must be tested separately.
