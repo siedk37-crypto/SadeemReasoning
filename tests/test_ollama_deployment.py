@@ -61,6 +61,24 @@ class ExportGateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 load_report(path, 13)
 
+    def test_gate_rejects_count_overflow(self):
+        report = {"summary": {"case_count": 15, "schema_valid_count": 16,
+                             "benchmark_sha256": "a" * 64}}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "report.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_report(path, 13)
+
+    def test_gate_rejects_malformed_hash(self):
+        report = {"summary": {"case_count": 15, "schema_valid_count": 15,
+                             "benchmark_sha256": "not-a-sha256"}}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "report.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_report(path, 13)
+
     def test_gate_rejects_missing_hash(self):
         report = {"summary": {"case_count": 15, "schema_valid_count": 15}}
         with tempfile.TemporaryDirectory() as temp:
