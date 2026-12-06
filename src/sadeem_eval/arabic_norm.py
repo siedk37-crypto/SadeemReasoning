@@ -9,7 +9,7 @@ import re
 import unicodedata
 from typing import Any
 
-ARABIC_DIACRITICS_RE = re.compile(r"[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
+ARABIC_DIACRITICS_RE = re.compile(r"[\u005cu0610-\u005cu061A\u005cu064B-\u005cu065F\u005cu0670\u005cu06D6-\u005cu06ED\u005cu0640]")
 WHITESPACE_RE = re.compile(r"\s+")
 
 PRIVATE_REASONING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
