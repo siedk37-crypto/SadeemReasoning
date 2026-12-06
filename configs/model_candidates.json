@@ -11,7 +11,8 @@
       "license": "Apache-2.0",
       "arabic_evidence": "Publisher reports 201 languages and dialects for Qwen3.5 family; Egyptian Arabic quality unverified",
       "model_card": "https://huggingface.co/Qwen/Qwen3.5-2B",
-      "evaluation_status": "not_run"
+      "evaluation_status": "baseline_completed_human_review_pending",
+      "baseline_report": "results/baseline/sadeem_qwen35_full_report_v2.json"
     },
     {
       "id": "ibm-granite/granite-4.2-3b",
