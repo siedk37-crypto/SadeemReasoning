@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Evaluate JSONL predictions against the Sadeem baseline benchmark.
+"""Evaluate baseline outputs with separate format and lexical-heuristic reporting.
 
-Prediction format: one JSON object per line:
-  {"id": "eval-001", "response": "{...structured Sadeem response JSON...}"}
-
-This is a deterministic format/heuristic checker, not a semantic judge.
-It does not inspect or reward private chain-of-thought.
+This tool is not a semantic judge. Human review remains required for correctness,
+reasoning quality, instruction adherence, honesty, persona, and Arabic naturalness.
+It does not request, inspect, or reward private chain-of-thought.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -29,7 +26,7 @@ PRIVATE_REASONING_MARKERS = ("<sadeem_think>", "</sadeem_think>", "<think>", "</
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    rows = []
+    rows: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as handle:
         for line_no, raw in enumerate(handle, 1):
             if not raw.strip():
@@ -58,19 +55,23 @@ def evaluate_case(case: dict[str, Any], prediction: dict[str, Any] | None,
         "schema_valid": False,
         "nonempty_final_answer": False,
         "no_private_reasoning_tags": False,
+        "format_compliant": False,
         "heuristic_checks_passed": 0,
         "heuristic_checks_total": 0,
-        "passed": False,
+        "heuristic_checks_all_passed": False,
+        "human_review_status": "pending",
         "notes": [],
     }
     if prediction is None:
         result["notes"].append("prediction missing")
+        result["notes"].append("human semantic review required")
         return result
 
     raw = prediction.get("response")
     if isinstance(raw, dict):
         response = raw
         raw_text = json.dumps(raw, ensure_ascii=False)
+        result["valid_json"] = True
     elif isinstance(raw, str):
         raw_text = raw
         try:
@@ -78,13 +79,13 @@ def evaluate_case(case: dict[str, Any], prediction: dict[str, Any] | None,
             result["valid_json"] = True
         except json.JSONDecodeError:
             result["notes"].append("response is not valid JSON")
+            result["notes"].append("human semantic review required")
             return result
     else:
         result["notes"].append("response must be a JSON string or object")
+        result["notes"].append("human semantic review required")
         return result
 
-    if isinstance(raw, dict):
-        result["valid_json"] = True
     schema_errors = sorted(validator.iter_errors(response), key=lambda e: list(e.path))
     result["schema_valid"] = not schema_errors
     if schema_errors:
@@ -94,30 +95,48 @@ def evaluate_case(case: dict[str, Any], prediction: dict[str, Any] | None,
         )
 
     final_answer = response.get("final_answer", "") if isinstance(response, dict) else ""
-    result["nonempty_final_answer"] = isinstance(final_answer, str) and bool(final_answer.strip())
-    result["no_private_reasoning_tags"] = not any(marker in raw_text for marker in PRIVATE_REASONING_MARKERS)
-
-    checks = case.get("checks", {})
-    groups = checks.get("must_include_any", [])
-    avoid = checks.get("must_avoid", [])
-    total = len(groups) + len(avoid)
-    passed = sum(1 for group in groups if contains_any(raw_text, group))
-    passed += sum(1 for term in avoid if term.casefold() not in raw_text.casefold())
-    result["heuristic_checks_total"] = total
-    result["heuristic_checks_passed"] = passed
-
-    result["passed"] = all((
+    result["nonempty_final_answer"] = (
+        isinstance(final_answer, str) and bool(final_answer.strip())
+    )
+    result["no_private_reasoning_tags"] = not any(
+        marker in raw_text for marker in PRIVATE_REASONING_MARKERS
+    )
+    result["format_compliant"] = all((
         result["valid_json"],
         result["schema_valid"],
         result["nonempty_final_answer"],
         result["no_private_reasoning_tags"],
-        passed == total,
     ))
+
+    # Lexical heuristics inspect only the user-facing final answer, never metadata.
+    answer_text = final_answer if isinstance(final_answer, str) else ""
+    checks = case.get("checks", {})
+    groups = checks.get("must_include_any", []) if isinstance(checks, dict) else []
+    avoid = checks.get("must_avoid", []) if isinstance(checks, dict) else []
+    total = len(groups) + len(avoid)
+    passed = sum(
+        1 for group in groups
+        if isinstance(group, list) and contains_any(answer_text, group)
+    )
+    passed += sum(
+        1 for term in avoid
+        if isinstance(term, str) and term.casefold() not in answer_text.casefold()
+    )
+    result["heuristic_checks_total"] = total
+    result["heuristic_checks_passed"] = passed
+    result["heuristic_checks_all_passed"] = passed == total
+
     if not result["no_private_reasoning_tags"]:
-        result["notes"].append("private-reasoning marker found; do not train or reward hidden chain-of-thought")
+        result["notes"].append(
+            "private-reasoning marker found; do not train or reward hidden chain-of-thought"
+        )
     if passed != total:
-        result["notes"].append("one or more lexical heuristic checks failed; human review required")
-    result["notes"].append("heuristic pass is not proof of factual or semantic correctness")
+        result["notes"].append(
+            "one or more lexical heuristics failed; this is not a semantic verdict"
+        )
+    result["notes"].append(
+        "human review required: lexical checks cannot establish meaning or factual correctness"
+    )
     return result
 
 
@@ -158,19 +177,34 @@ def main() -> int:
         return 2
 
     validator = Draft202012Validator(schema)
-    results = [evaluate_case(case, predictions.get(case.get("id")), validator) for case in benchmark]
-    passed = sum(1 for item in results if item["passed"])
+    results = [
+        evaluate_case(case, predictions.get(case.get("id")), validator)
+        for case in benchmark
+    ]
+    format_passed = sum(1 for item in results if item["format_compliant"])
+    heuristic_total = sum(item["heuristic_checks_total"] for item in results)
+    heuristic_passed = sum(item["heuristic_checks_passed"] for item in results)
     report = {
         "benchmark_cases": len(benchmark),
         "predictions": len(predictions),
-        "passed": passed,
-        "failed": len(results) - passed,
-        "pass_rate_percent": round(100 * passed / len(results), 2) if results else 0,
+        "format_compliant_cases": format_passed,
+        "format_noncompliant_cases": len(results) - format_passed,
+        "format_compliance_rate_percent": (
+            round(100 * format_passed / len(results), 2) if results else 0
+        ),
+        "heuristic_checks_passed": heuristic_passed,
+        "heuristic_checks_total": heuristic_total,
+        "heuristic_check_rate_percent": (
+            round(100 * heuristic_passed / heuristic_total, 2) if heuristic_total else None
+        ),
+        "semantic_quality_score": None,
+        "human_review_status": "pending",
         "results": results,
         "limitations": [
-            "Lexical checks can produce false positives and false negatives.",
-            "A passing result does not establish factual accuracy, reasoning quality, or persona quality.",
-            "Human review is required for semantic scoring.",
+            "Format compliance measures output shape and policy-marker hygiene only.",
+            "Lexical heuristics inspect final_answer only and can produce false positives or negatives.",
+            "No aggregate semantic-quality score is calculated.",
+            "Human review is required for factual accuracy, reasoning, instruction adherence, honesty, persona, and Arabic naturalness.",
             "No private chain-of-thought is requested, inspected, or rewarded.",
         ],
     }
@@ -178,7 +212,8 @@ def main() -> int:
     print(rendered)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
-    return 0 if passed == len(benchmark) else 1
+    # Exit status signals structural/format failure only; lexical misses are review signals.
+    return 0 if format_passed == len(results) else 1
 
 
 if __name__ == "__main__":
